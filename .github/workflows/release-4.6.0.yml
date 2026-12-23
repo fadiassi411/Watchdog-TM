@@ -1,6 +1,7 @@
 name: Release V4.6.0
 
-# Builds and publishes only V4.6.0. Earlier releases (V4.5.1, V4.5.0, V4.4.1, V4.3.10, V4.3.9, V4.3.8, V4.3.7, V4.3.6, V4.3.5, V4.3.4 and older) and their tags are never modified.
+# Builds V4.6.0 and publishes it, or replaces the files of the existing V4.6.0 release (rebuilt 23 December 2026 with trend lines).
+# Earlier releases (V4.5.1, V4.5.0, V4.4.1, V4.3.10, V4.3.9, V4.3.8, V4.3.7, V4.3.6, V4.3.5, V4.3.4 and older) and their tags are never modified.
 on:
   workflow_dispatch:
   push:
@@ -75,6 +76,8 @@ jobs:
             if ($page.Content -notmatch 'arrange\.js' -or $arrange.Content -notmatch 'data-arrange-save' -or $arrange.Content -notmatch 'dashboard/order') { throw 'Dashboard arrange assets missing' }
             $users = Invoke-WebRequest http://127.0.0.1:5184/users.js
             if ($users.Content -notmatch 'data-permission=' -or $users.Content -notmatch 'data-level-sensor=') { throw 'User level permission checkboxes missing' }
+            $trends = Invoke-WebRequest http://127.0.0.1:5184/trends.js
+            if ($trends.Content -notmatch 'function lineSegments' -or $history.Content -notmatch 'function storedLine' -or $page.Content -notmatch 'trends\.js\?v=460r2') { throw 'Trend line assets missing' }
             $denied = try { Invoke-WebRequest http://127.0.0.1:5184/api/users -ErrorAction Stop; 200 } catch { [int]$_.Exception.Response.StatusCode }
             if ($denied -ne 401) { throw 'Users API is reachable without sign-in' }
             $pdf = Invoke-WebRequest http://127.0.0.1:5184/help/Watchdog-TM-Help.pdf
@@ -103,5 +106,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v4.6.0 artifacts/Watchdog-TM-Server-4.6.0-Setup.exe artifacts/Watchdog-TM-4.6.0.zip artifacts/SHA256SUMS.txt --verify-tag --title "Watchdog TM V4.6.0" --notes-file docs/Release-4.6.0.md --latest
+          $files = 'artifacts/Watchdog-TM-Server-4.6.0-Setup.exe','artifacts/Watchdog-TM-4.6.0.zip','artifacts/SHA256SUMS.txt'
+          gh release view v4.6.0 --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload v4.6.0 @files --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'V4.6.0 file replacement failed' }
+            gh release edit v4.6.0 --notes-file docs/Release-4.6.0.md
+          } else {
+            gh release create v4.6.0 @files --verify-tag --title "Watchdog TM V4.6.0" --notes-file docs/Release-4.6.0.md --latest
+          }
           if ($LASTEXITCODE -ne 0) { throw 'V4.6.0 release publication failed; earlier releases have not been modified' }
