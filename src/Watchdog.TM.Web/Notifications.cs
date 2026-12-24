@@ -53,8 +53,9 @@ public sealed class AlarmNotifications
 {
     readonly Store store;
     public TemperatureAlarms Alarms { get; }
-    public AlarmNotifications(Store store){this.store=store;Ensure();Alarms=new TemperatureAlarms(store);}
-    public void Ensure(){store.Write(db=>Store.Run(db,"""
+    public PushNotifications Push { get; }
+    public AlarmNotifications(Store store){this.store=store;Push=new PushNotifications(store);Ensure();Alarms=new TemperatureAlarms(store);}
+    public void Ensure(){Push.Ensure();store.Write(db=>Store.Run(db,"""
         CREATE TABLE IF NOT EXISTS temperature_alarm_state(sensor TEXT PRIMARY KEY,json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS mail_alarm_state(sensor TEXT PRIMARY KEY, level TEXT NOT NULL, episode TEXT NOT NULL, observed TEXT NOT NULL, reminder TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS mail_outbox(id INTEGER PRIMARY KEY, sensor TEXT NOT NULL, episode TEXT NOT NULL, kind TEXT NOT NULL, recipients TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, message_id TEXT NOT NULL UNIQUE, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next TEXT NOT NULL, error TEXT NOT NULL DEFAULT '',created TEXT NOT NULL);
@@ -99,6 +100,11 @@ public sealed class AlarmNotifications
     {
         var controller=c.Controllers.First(x=>x.Id==s.ControllerId);
         var alarm=Alarms.Observe(s,r,Math.Max(controller.PollSeconds*3,controller.TimeoutMs/1000.0*2+2));
+        // Email and push are independent: a failure in one must not stop the other.
+        try{ObserveMail(c,s,r,alarm);}finally{Push.Observe(c,s,r,alarm.Level);}
+    }
+    void ObserveMail(Configuration c,Sensor s,Reading r,TemperatureAlarmStatus alarm)
+    {
         if(!Eligible(c,s))return;
         var level=alarm.Level;if(level=="Unavailable")return; // An outage is not a recovery.
         bool Subscribed(string value)=>value=="High"?s.EmailHigh:value=="Low"&&s.EmailLow;

@@ -22,7 +22,7 @@ public static class Access
         new(Controllers,"Control","Add, edit and delete controllers","PLC connection settings."),
         new(PlcHistorySetup,"Control","PLC history setup","History layouts, header tests, downloads and time-zone corrections."),
         new(Monitoring,"Control","Start / stop live monitoring","Live or demonstration mode and computer sleep protection."),
-        new(Email,"Control","Email and SMTP settings","Mail server, sensor recipients and test emails."),
+        new(Email,"Control","Email and phone notification settings","Mail server, recipients, phone notifications and tests."),
         new(Arrange,"Control","Arrange the dashboard","Drag the temperature blocks into the order every screen shows.")];
     public static bool Known(string permission)=>Catalog.Any(x=>x.Id==permission);
     // V4.5.1: blank, "Administrator" or "admin" all mean the built-in administrator; these names are reserved.
@@ -45,6 +45,7 @@ public static class Access
         ["POST mode"]=(Monitoring,false),["POST power"]=(Monitoring,false),
         ["POST dashboard/order"]=(Arrange,false),
         ["GET smtp"]=(Email,false),["POST smtp"]=(Email,false),["POST smtp/test"]=(Email,false),["POST smtp/sensor/{id:guid}"]=(Email,true),["POST smtp/sensor/{id:guid}/test"]=(Email,true),
+        ["GET push"]=(Email,false),["POST push"]=(Email,false),["POST push/test"]=(Email,false),["POST push/sensor/{id:guid}"]=(Email,true),
     };
 
     public static IEnumerable<string> ListedRoutes=>Routes.Keys;

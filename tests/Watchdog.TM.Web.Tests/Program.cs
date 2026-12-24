@@ -2,6 +2,7 @@ using Watchdog.TM;
 using Microsoft.Extensions.Configuration;
 await TemperatureAlarmTests.Run();
 if(args.Contains("--alarms-only"))return;
+if(args.Contains("--push-only")){await Release470Tests.Run();return;}
 var path=Path.Combine(Environment.CurrentDirectory,"work","auto-live-test-"+Guid.NewGuid());
 Directory.CreateDirectory(path);
 var c=new Configuration();c.Settings.Simulation=false;
@@ -52,3 +53,4 @@ await Release450Tests.Run();
 await Release451Tests.Run();
 await Release460Tests.Run();
 await AlarmEmailFlowTests.Run();
+await Release470Tests.Run();

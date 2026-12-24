@@ -97,6 +97,7 @@ public sealed class Sensor
         get; set;
     }
     public string Recipients { get; set; } = "";
+    [Browsable(false)] public bool PushEnabled { get; set; } = true;
     public bool EmailHigh { get; set; } = true; public bool EmailLow { get; set; } = true;
     public bool Reminders
     {
@@ -123,6 +124,11 @@ public sealed class Settings
     public string SmtpHost { get; set; } = ""; public int SmtpPort { get; set; } = 587; public bool SslOnConnect { get; set; } = false;
     public string SmtpUsername { get; set; } = ""; [Browsable(false)] public string ProtectedPassword { get; set; } = "";
     public string SenderEmail { get; set; } = ""; public string SenderName { get; set; } = "Watchdog TM";
+    // V4.7.0 mobile push notifications (ntfy). The access token is encrypted with DPAPI.
+    [Browsable(false)] public bool PushEnabled { get; set; }
+    [Browsable(false)] public string PushServer { get; set; } = "https://ntfy.sh";
+    [Browsable(false)] public string PushTopic { get; set; } = "";
+    [Browsable(false)] public string PushToken { get; set; } = "";
     [Browsable(false)] public string PasswordHash { get; set; } = "";
     [Browsable(false)] public string LicenseJson { get; set; } = "";
     [Browsable(false)] public List<Guid> CommissionedSensors { get; set; } = [];

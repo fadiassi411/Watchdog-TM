@@ -12,6 +12,8 @@ Use **Acknowledge alarm** on an active card to stop blinking and email reminders
 
 Unavailable readings never count as recovery or show a current temperature alarm. An existing active episode is retained through an outage; fresh readings determine its eventual recovery. Changes to alarm settings, sensor mapping/enabled status, or operating mode reset the affected episode. Pending state is sample-driven and independent of browser refreshes or whether SMTP is enabled.
 
+Phone notifications (**Settings → Phone notifications**) use the same limits, delay and hysteresis. They report each high alarm, low alarm and return to normal once; acknowledgement does not affect them.
+
 ## Validation
 
 Run the portable alarm regression checks with .NET SDK 10:

@@ -27,6 +27,7 @@ if(string.IsNullOrEmpty(builder.Configuration["urls"])) builder.WebHost.UseUrls(
 builder.Services.AddSingleton<ServerState>();
 builder.Services.AddHostedService(sp=>sp.GetRequiredService<ServerState>());
 builder.Services.AddHostedService<NotificationWorker>();
+builder.Services.AddHostedService<PushWorker>();
 builder.Services.AddSingleton<PlcHistoryWorker>();
 builder.Services.AddHostedService(sp=>sp.GetRequiredService<PlcHistoryWorker>());
 var data=builder.Configuration["Storage:DataDirectory"]??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"Watchdog TM");
@@ -89,6 +90,7 @@ api.AddEndpointFilter(Access.Filter);
 api.MapUsers();
 api.MapDashboard();
 api.MapSmtp();
+api.MapPush();
 api.MapPlcHistory();
 api.MapDeletion();
 api.MapPost("/logout",async(HttpContext ctx)=>{await ctx.SignOutAsync();return Results.Ok();});
@@ -98,7 +100,7 @@ api.MapGet("/state",async (ServerState s,HttpContext ctx)=>{ await s.Gate.WaitAs
     controllers=s.Engine.Config.Controllers.Where(x=>who.AllSensors||who.Can(Access.Controllers)||visible.Any(v=>v.ControllerId==x.Id)).ToArray(),
     sensors=visible.Select(x=>new{x.Id,x.ControllerId,x.Name,x.Location,x.Enabled,x.Retired,x.TemperatureOffset,x.TemperatureFunction,x.Format,x.Order,x.Multiplier,x.Offset,x.Decimals,x.SampleSeconds,x.SoftwareHighLimit,x.SoftwareLowLimit,x.AlarmDelaySeconds,x.AlarmHysteresis}).ToArray(),
     readings=visible.Select(x=>{var reading=s.Engine.Display(x);var status=s.Notifications.Alarms.Current(x,reading);return new{id=x.Id,reading,alarm=status.Level,alarmStatus=status};}).ToArray(),states=s.Engine.States.ToDictionary(x=>x.Key,x=>new{x.Value.Status,x.Value.LastSuccess,x.Value.Error}),
-    fault=s.Store.Fault+" "+s.Engine.OperationalFault+" "+s.MailFault
+    fault=s.Store.Fault+" "+s.Engine.OperationalFault+" "+s.MailFault+" "+s.PushFault
 }); } finally { s.Gate.Release(); } });
 api.MapPost("/controller",async(ServerState s,ControllerEdit edit)=>{
     await s.Gate.WaitAsync();try{if(edit.Revision!=s.Revision)return Results.Conflict(new{error="Settings changed in another browser. Reload and retry."});var c=s.Clone();var existing=c.Controllers.FindIndex(x=>x.Id==edit.Controller.Id);if(existing<0){edit.Controller.Id=Guid.NewGuid();c.Controllers.Add(edit.Controller);}else c.Controllers[existing]=edit.Controller;await s.Save(c,"Controller setup updated; live monitoring applied automatically");return Results.Ok();}finally{s.Gate.Release();}
@@ -162,7 +164,7 @@ api.MapGet("/backup",(ServerState s)=>{var path=Path.Combine(s.DirectoryPath,"do
 api.MapPost("/restore",async(HttpContext ctx,ServerState s)=>{var path=Path.Combine(s.DirectoryPath,"restore-"+Guid.NewGuid()+".db");
     // Kestrel's default 30 MB request limit would reject normal multi-year backups.
     var limit=ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();if(limit is {IsReadOnly:false})limit.MaxRequestBodySize=ServerState.MaximumRestoreBytes;
-    await s.Gate.WaitAsync();try{if(ctx.Request.ContentLength is null or 0 or > ServerState.MaximumRestoreBytes)return Results.BadRequest(new{error="Select a Watchdog TM database backup up to 8 GB."});await using(var output=File.Create(path))await ctx.Request.Body.CopyToAsync(output,ctx.RequestAborted);var candidate=s.Store.InspectBackup(path);Rules.Validate(candidate);candidate.Settings.LicenseJson=s.Engine.Config.Settings.LicenseJson;candidate.Settings.PasswordHash=s.Engine.Config.Settings.PasswordHash;candidate.Settings.Users=s.Engine.Config.Settings.Users;candidate.Settings.UserLevels=s.Engine.Config.Settings.UserLevels;candidate.Settings.Simulation=true;candidate.Settings.CommissionedSensors.Clear();s.Store.Backup(Path.Combine(s.DirectoryPath,"before-restore-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss")+".db"));s.PruneSafetyBackups();await s.Engine.Stop();try{s.Store.Restore(path);s.Notifications.Ensure();s.Notifications.Alarms.ResetAll();s.Notifications.Reset();await s.Save(candidate,"Backup restored; demonstration mode until live monitoring restarted");}catch{await s.Engine.Replace(s.Engine.Config);throw;}return Results.Ok();}finally{s.Gate.Release();if(File.Exists(path))File.Delete(path);}});
+    await s.Gate.WaitAsync();try{if(ctx.Request.ContentLength is null or 0 or > ServerState.MaximumRestoreBytes)return Results.BadRequest(new{error="Select a Watchdog TM database backup up to 8 GB."});await using(var output=File.Create(path))await ctx.Request.Body.CopyToAsync(output,ctx.RequestAborted);var candidate=s.Store.InspectBackup(path);Rules.Validate(candidate);candidate.Settings.LicenseJson=s.Engine.Config.Settings.LicenseJson;candidate.Settings.PasswordHash=s.Engine.Config.Settings.PasswordHash;candidate.Settings.Users=s.Engine.Config.Settings.Users;candidate.Settings.UserLevels=s.Engine.Config.Settings.UserLevels;candidate.Settings.Simulation=true;candidate.Settings.CommissionedSensors.Clear();s.Store.Backup(Path.Combine(s.DirectoryPath,"before-restore-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss")+".db"));s.PruneSafetyBackups();await s.Engine.Stop();try{s.Store.Restore(path);s.Notifications.Ensure();s.Notifications.Alarms.ResetAll();s.Notifications.Reset();s.Notifications.Push.Reset();await s.Save(candidate,"Backup restored; demonstration mode until live monitoring restarted");}catch{await s.Engine.Replace(s.Engine.Config);throw;}return Results.Ok();}finally{s.Gate.Release();if(File.Exists(path))File.Delete(path);}});
 api.MapGet("/audit",(ServerState s)=>s.Store.Audits());
 app.Run();
 static string Stamp(string hash)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hash)));

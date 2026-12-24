@@ -10,6 +10,7 @@ public sealed class ServerState : IHostedService
     public AlarmNotifications Notifications { get; }
     public PowerAvailability PowerAvailability { get; } = new();
     public string MailFault { get; set; } = "";
+    public string PushFault { get; set; } = "";
     public SemaphoreSlim Gate { get; } = new(1,1);
     public const long MaximumRestoreBytes = 8L*1024*1024*1024;
     // Automatic safety copies made before restore, deletion and timestamp corrections.
@@ -58,11 +59,12 @@ public sealed class ServerState : IHostedService
                next.TemperatureFunction!=old.TemperatureFunction || next.Format!=old.Format || next.Order!=old.Order ||
                c.Controllers.First(x=>x.Id==next.ControllerId).Enabled!=Engine.Config.Controllers.First(x=>x.Id==old.ControllerId).Enabled ||
                c.Settings.Simulation!=Engine.Config.Settings.Simulation)
-            {Notifications.Alarms.Reset(old.Id);Notifications.Reset(old.Id);}
+            {Notifications.Alarms.Reset(old.Id);Notifications.Reset(old.Id);Notifications.Push.Reset(old.Id);}
         }
         await Engine.Replace(c);
         PowerAvailability.Apply(c.Settings.KeepComputerAwake && !c.Settings.Simulation && c.Controllers.Any(x=>x.Enabled) && c.Sensors.Any(x=>x.Enabled&&!x.Retired));
         if(c.Settings.Simulation||!c.Settings.MailEnabled||!c.Settings.AutomaticAlerts) Notifications.Reset();
+        if(c.Settings.Simulation||!c.Settings.PushEnabled){Notifications.Push.Reset();PushFault="";}
         Revision=Guid.NewGuid().ToString();
     }
     // Keeps the newest SafetyBackupsKept files of each kind so the data folder cannot fill the disk.

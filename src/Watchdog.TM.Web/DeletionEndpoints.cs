@@ -41,7 +41,7 @@ public static class DeletionEndpoints
                 if(plc.History.Channels.Count==0) plc.History.Enabled=false;
             }
             await s.Save(c,$"Deleted {(controller?"controller":"sensor/register")} '{name}' ({id}); removed {removed.Length} sensor(s); history retained; backup {backup}");
-            foreach(var sensor in removed) s.Notifications.Reset(sensor.Id);
+            foreach(var sensor in removed) {s.Notifications.Reset(sensor.Id);s.Notifications.Push.Reset(sensor.Id);}
             return Results.Ok(new {message="Deleted. Saved readings remain in PLC history and combined trends; a backup was created.",backup});
         }
         finally { s.Gate.Release(); }
