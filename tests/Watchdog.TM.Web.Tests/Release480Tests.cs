@@ -140,7 +140,7 @@ public static class Release480Tests
   var source=Directory.GetFiles(Path.Combine(root.FullName,"src"),"*.cs",SearchOption.AllDirectories).Where(x=>!x.Contains(Path.DirectorySeparatorChar+"obj"+Path.DirectorySeparatorChar)&&System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(x),@"\.Write(Single|Multiple|File)\w*\(|ReadWriteMultiple")).Select(Path.GetFileName).ToArray();
   Check(source is ["PlcLimits.cs"],"only PlcLimits.cs can write to a PLC");
   string Www(string n)=>File.ReadAllText(Path.Combine(root.FullName,"src","Watchdog.TM.Web","wwwroot",n));
-  Check(Www("index.html").Contains("plc-limits.js?v=480")&&Www("index.html").Contains("data-page=\"plc-limits\"")&&Www("app.js").Contains("'plc-limits':!!me?.admin"),"the page is in the menu for the Administrator only");
+  Check(Www("index.html").Contains("plc-limits.js?v=")&&Www("index.html").Contains("data-page=\"plc-limits\"")&&Www("app.js").Contains("'plc-limits':!!me?.admin"),"the page is in the menu for the Administrator only");
   Check(File.Exists(Path.Combine(root.FullName,"src","Watchdog.TM.Web","wwwroot","help","PLC-alarm-limits.txt")),"the PLC program guide is bundled");
  }
 }
