@@ -3,6 +3,18 @@ namespace Watchdog.TM;
 
 public static class Exporter
 {
+    // V4.8.1: alarm colours for exported temperatures. Limits are not stored with the history, so the present ones are used.
+    public const string HighColor = "FF0000", LowColor = "FFFF00";
+    // Demonstration readings are stored as "SIMULATION / VALID"; V4.9.0 marks them like real ones.
+    public static bool IsValid(string quality) => quality is "VALID" or "SIMULATION / VALID";
+    public static string Level(Sensor? sensor, double? temperature, string quality)
+    {
+        if (sensor == null || !IsValid(quality) || temperature is not double value || !double.IsFinite(value))
+            return "";
+        if (sensor.SoftwareHighLimit is double high && value > high) return "High";
+        if (sensor.SoftwareLowLimit is double low && value < low) return "Low";
+        return "";
+    }
     public static int Export(Store store, Sensor sensor, Controller controller, DateTimeOffset from, DateTimeOffset to, string path, CancellationToken ct)
     {
         var rows = store.Samples(sensor.Id, from, to, ct);
@@ -16,7 +28,7 @@ public static class Exporter
             if (sheet == null || row >= 1048576)
             {
                 sheet = book.Worksheets.Add("Samples " + (++sheetNo));
-                string[] headers = ["Sensor", "Controller", "Date", "Time", "Temperature °C", "Quality / status", "Timezone", "UTC timestamp", "UTC offset"];
+                string[] headers = ["Sensor", "Controller", "Date", "Time", "Temperature °C", "Quality / status"];
                 for (int c = 0; c < headers.Length; c++)
                     sheet.Cell(1, c + 1).Value = headers[c];
                 sheet.Row(1).Style.Font.Bold = true;
@@ -33,11 +45,15 @@ public static class Exporter
             sheet.Cell(row, 4).Style.NumberFormat.Format = "hh:mm:ss";
             if (sample.Temperature.HasValue)
                 sheet.Cell(row, 5).Value = sample.Temperature.Value;
+            var level = Level(sensor, sample.Temperature, sample.Quality);
+            if (level != "")
+            {
+                var style = sheet.Cell(row, 5).Style;
+                style.Fill.BackgroundColor = XLColor.FromHtml("#" + (level == "High" ? HighColor : LowColor));
+                style.Font.FontColor = level == "High" ? XLColor.White : XLColor.Black;
+                style.Font.Bold = true;
+            }
             sheet.Cell(row, 6).Value = sample.Quality;
-            sheet.Cell(row, 7).Value = TimeZoneInfo.Local.Id;
-            sheet.Cell(row, 8).Value = sample.At.UtcDateTime;
-            sheet.Cell(row, 8).Style.DateFormat.Format = "yyyy-mm-dd hh:mm:ss";
-            sheet.Cell(row, 9).Value = t.ToString("zzz");
         }
         if (sheet == null)
         {
@@ -45,7 +61,7 @@ public static class Exporter
             sheet.Cell(1, 1).Value = "No stored samples in selected range.";
         }
         foreach (var s in book.Worksheets)
-            s.Columns(1, 9).Width = 24;
+            s.Columns(1, 6).Width = 24;
         ct.ThrowIfCancellationRequested();
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp.xlsx";
         try

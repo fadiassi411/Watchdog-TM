@@ -10,6 +10,7 @@ public sealed class ServerState : IHostedService
     public AlarmNotifications Notifications { get; }
     public PowerAvailability PowerAvailability { get; } = new();
     public string MailFault { get; set; } = "";
+    public string PushFault { get; set; } = "";
     public SemaphoreSlim Gate { get; } = new(1,1);
     public const long MaximumRestoreBytes = 8L*1024*1024*1024;
     // Automatic safety copies made before restore, deletion and timestamp corrections.
@@ -37,7 +38,7 @@ public sealed class ServerState : IHostedService
     public async Task Save(Configuration c,string action,Action<SqliteConnection>? databaseMutation=null)
     {
         foreach(var controller in c.Controllers) PlcHistory.Validate(controller,c);
-        Rules.Validate(c); Security.Capacity(c,Engine.Config);
+        Rules.Validate(c); PlcLimits.Validate(c); Security.Capacity(c,Engine.Config);
         foreach(var controller in c.Controllers) if(!Enum.IsDefined(controller.Protocol)||!Enum.IsDefined(controller.Parity)||!Enum.IsDefined(controller.StopBits)) throw new Exception("Choose valid controller connection options.");
         foreach(var sensor in c.Sensors) if(!Enum.IsDefined(sensor.TemperatureFunction)||!Enum.IsDefined(sensor.Format)||!Enum.IsDefined(sensor.Order)) throw new Exception("Choose valid temperature format options.");
         LiveMonitoring.Apply(c);
@@ -47,7 +48,7 @@ public sealed class ServerState : IHostedService
             Store.EnsureHistory(db);
             databaseMutation?.Invoke(db);
             Store.Run(db,"INSERT INTO config VALUES(1,$0) ON CONFLICT(id) DO UPDATE SET json=$0",JsonSerializer.Serialize(c));
-            Store.Audit(db,"Administrator",action);
+            Store.Audit(db,Actor.Current,action);
         });
         foreach(var old in Engine.Config.Sensors)
         {
@@ -58,11 +59,12 @@ public sealed class ServerState : IHostedService
                next.TemperatureFunction!=old.TemperatureFunction || next.Format!=old.Format || next.Order!=old.Order ||
                c.Controllers.First(x=>x.Id==next.ControllerId).Enabled!=Engine.Config.Controllers.First(x=>x.Id==old.ControllerId).Enabled ||
                c.Settings.Simulation!=Engine.Config.Settings.Simulation)
-            {Notifications.Alarms.Reset(old.Id);Notifications.Reset(old.Id);}
+            {Notifications.Alarms.Reset(old.Id);Notifications.Reset(old.Id);Notifications.Push.Reset(old.Id);}
         }
         await Engine.Replace(c);
         PowerAvailability.Apply(c.Settings.KeepComputerAwake && !c.Settings.Simulation && c.Controllers.Any(x=>x.Enabled) && c.Sensors.Any(x=>x.Enabled&&!x.Retired));
         if(c.Settings.Simulation||!c.Settings.MailEnabled||!c.Settings.AutomaticAlerts) Notifications.Reset();
+        if(c.Settings.Simulation||!c.Settings.PushEnabled){Notifications.Push.Reset();PushFault="";}
         Revision=Guid.NewGuid().ToString();
     }
     // Keeps the newest SafetyBackupsKept files of each kind so the data folder cannot fill the disk.

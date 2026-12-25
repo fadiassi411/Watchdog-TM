@@ -33,6 +33,8 @@ public sealed class Controller
     public byte UnitId { get; set; } = 1; public string ComPort { get; set; } = "COM1";
     public int BaudRate { get; set; } = 9600; public System.IO.Ports.Parity Parity { get; set; } = System.IO.Ports.Parity.Even;
     public int DataBits { get; set; } = 8; public System.IO.Ports.StopBits StopBits { get; set; } = System.IO.Ports.StopBits.One;
+    // V4.8.0: send alarm limits to this PLC. Set only by the Administrator on the "Alarm limits to PLC" page.
+    [Browsable(false)] public bool SendLimits { get; set; }
     public int PollSeconds { get; set; } = 2; public int TimeoutMs { get; set; } = 1500; public int Retries { get; set; } = 1;
     [JsonIgnore, Browsable(false)] public string SerialKey => $"{BaudRate}/{Parity}/{DataBits}/{StopBits}";
     public override string ToString() => Name;
@@ -54,9 +56,12 @@ public sealed class Sensor
     public RegisterFunction TemperatureFunction { get; set; } = RegisterFunction.Holding03;
     public ValueFormat Format { get; set; } = ValueFormat.Int16; public ByteOrder Order { get; set; } = ByteOrder.ABCD;
     public double Multiplier { get; set; } = 1; public double Offset { get; set; } = 0; public int Decimals { get; set; } = 1;
-    // Local Watchdog thresholds, never Modbus addresses or writable PLC values.
+    // Local Watchdog thresholds. They reach a PLC only through PlcLimitRegister below.
     public double? SoftwareHighLimit { get; set; }
     public double? SoftwareLowLimit { get; set; }
+    // V4.8.0: first D register of this sensor's limit block in the PLC (for example 420); empty = not sent.
+    [Browsable(false)] public int? PlcLimitRegister { get; set; }
+    [Browsable(false)] public bool PlcLowAlarm { get; set; }
     public int AlarmDelaySeconds { get; set; }
     public double AlarmHysteresis { get; set; }
     public ushort? HighAlarmOffset
@@ -97,6 +102,7 @@ public sealed class Sensor
         get; set;
     }
     public string Recipients { get; set; } = "";
+    [Browsable(false)] public bool PushEnabled { get; set; } = true;
     public bool EmailHigh { get; set; } = true; public bool EmailLow { get; set; } = true;
     public bool Reminders
     {
@@ -123,9 +129,31 @@ public sealed class Settings
     public string SmtpHost { get; set; } = ""; public int SmtpPort { get; set; } = 587; public bool SslOnConnect { get; set; } = false;
     public string SmtpUsername { get; set; } = ""; [Browsable(false)] public string ProtectedPassword { get; set; } = "";
     public string SenderEmail { get; set; } = ""; public string SenderName { get; set; } = "Watchdog TM";
+    // V4.7.0 mobile push notifications (ntfy). The access token is encrypted with DPAPI.
+    [Browsable(false)] public bool PushEnabled { get; set; }
+    [Browsable(false)] public string PushServer { get; set; } = "https://ntfy.sh";
+    [Browsable(false)] public string PushTopic { get; set; } = "";
+    [Browsable(false)] public string PushToken { get; set; } = "";
     [Browsable(false)] public string PasswordHash { get; set; } = "";
     [Browsable(false)] public string LicenseJson { get; set; } = "";
     [Browsable(false)] public List<Guid> CommissionedSensors { get; set; } = [];
+    // V4.5.0 web user levels. The built-in Administrator (PasswordHash) always has full access.
+    [Browsable(false)] public List<WebUser> Users { get; set; } = [];
+    [Browsable(false)] public List<UserLevel> UserLevels { get; set; } = [];
+    // V4.6.0 dashboard block order (sensor IDs); sensors not listed follow in configuration order.
+    [Browsable(false)] public List<Guid> DashboardOrder { get; set; } = [];
+}
+public sealed class WebUser
+{
+    public Guid Id { get; set; } = Guid.NewGuid(); public string Name { get; set; } = ""; public string PasswordHash { get; set; } = "";
+    public Guid LevelId { get; set; } public bool Enabled { get; set; } = true;
+}
+public sealed class UserLevel
+{
+    public Guid Id { get; set; } = Guid.NewGuid(); public string Name { get; set; } = "";
+    public List<string> Permissions { get; set; } = [];
+    // When false, the level sees and acts on only the listed sensors.
+    public bool AllSensors { get; set; } = true; public List<Guid> Sensors { get; set; } = [];
 }
 public sealed class Configuration
 {
@@ -241,6 +269,9 @@ public sealed class PlcHistoryLayout
  // When set, PLC local timestamps follow that zone's daylight-saving rules and
  // UtcOffsetMinutes is ignored. Blank keeps the fixed UtcOffsetMinutes behaviour.
  public string TimeZoneId {get;set;}="";
+ // V4.3.9: set by the server when the record format changes after history was imported. Records with a
+ // sequence at or below this value were already imported in the previous format and are never re-read.
+ public long ImportAfterSequence {get;set;}
  public bool LowWordFirst {get;set;}=true;
  public int HealthyStatus {get;set;}=0;
  public List<PlcHistoryChannel> Channels {get;set;}=[];

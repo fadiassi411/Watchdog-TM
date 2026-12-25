@@ -41,12 +41,12 @@ public static class Release436Tests
 
   // Streamed Excel export.
   var rows=Enumerable.Range(0,3).Select(i=>new PlcHistoryEndpoints.StoredHistory(controller,"PLC <1>",sensor,"Room\u0001 A",winter.AddMinutes(i).ToString("O"),i==1?null:20.5+i,"VALID",i,"PLC")).ToArray();
-  var headers=new[]{"PLC ID","PLC","Sensor ID","Sensor","Timestamp UTC","Temperature C","Quality","PLC Sequence","Source"};
-  var file=Path.Combine(path,"stream.xlsx");PlcHistoryEndpoints.WriteWorkbook(file,headers,rows,default);
-  using(var book=new XLWorkbook(file)){var sheet=book.Worksheet(1);Check(sheet.Name=="History 1"&&sheet.Cell(1,6).GetString()=="Temperature C","streamed workbook has header row");Check(sheet.Cell(2,6).GetDouble()==20.5&&sheet.Cell(3,6).IsEmpty()&&sheet.Cell(4,2).GetString()=="PLC <1>"&&sheet.Cell(4,4).GetString()=="Room A","streamed workbook keeps values, blanks and cleans invalid characters");Check(sheet.LastRowUsed()!.RowNumber()==4,"streamed workbook includes every row");}
-  var empty=Path.Combine(path,"empty.xlsx");PlcHistoryEndpoints.WriteWorkbook(empty,headers,[],default);
+  var none=new Dictionary<Guid,Sensor>();
+  var file=Path.Combine(path,"stream.xlsx");PlcHistoryEndpoints.WriteWorkbook(file,rows,none,default);
+  using(var book=new XLWorkbook(file)){var sheet=book.Worksheet(1);Check(sheet.Name=="History 1"&&sheet.Cell(1,7).GetString()=="Temperature °C","streamed workbook has header row");Check(sheet.Cell(2,7).GetDouble()==20.5&&sheet.Cell(3,7).IsEmpty()&&sheet.Cell(4,2).GetString()=="PLC <1>"&&sheet.Cell(4,4).GetString()=="Room A","streamed workbook keeps values, blanks and cleans invalid characters");Check(sheet.LastRowUsed()!.RowNumber()==4,"streamed workbook includes every row");}
+  var empty=Path.Combine(path,"empty.xlsx");PlcHistoryEndpoints.WriteWorkbook(empty,[],none,default);
   using(var book=new XLWorkbook(empty))Check(book.Worksheets.Count==1&&book.Worksheet(1).Name=="History"&&book.Worksheet(1).Cell(1,1).GetString()=="PLC ID","empty export still has a header sheet");
-  using(var cancel=new CancellationTokenSource()){cancel.Cancel();try{PlcHistoryEndpoints.WriteWorkbook(Path.Combine(path,"cancel.xlsx"),headers,rows,cancel.Token);throw new Exception("cancelled export completed");}catch(OperationCanceledException){Console.WriteLine("PASS 4.3.6 streamed export honours cancellation");}}
+  using(var cancel=new CancellationTokenSource()){cancel.Cancel();try{PlcHistoryEndpoints.WriteWorkbook(Path.Combine(path,"cancel.xlsx"),rows,none,cancel.Token);throw new Exception("cancelled export completed");}catch(OperationCanceledException){Console.WriteLine("PASS 4.3.6 streamed export honours cancellation");}}
 
   // Temporary download files are removed when the response stream closes.
   var temporary=Path.Combine(path,"download-test.db");File.WriteAllText(temporary,"x");
@@ -54,7 +54,7 @@ public static class Release436Tests
   Check(!File.Exists(temporary),"temporary download deleted after streaming");
 
   // Safety backups are limited per kind; unrelated files are never touched.
-  var data=Path.Combine(path,"server");var state=new ServerState(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{{"Storage:DataDirectory",data}}).Build());
+  var data=Path.Combine(path,"server");var state=new ServerState(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string>{{"Storage:DataDirectory",data}}).Build());
   for(int i=0;i<15;i++){var f=Path.Combine(data,$"before-delete-{i:00}.db");File.WriteAllText(f,"");File.SetLastWriteTimeUtc(f,DateTime.UtcNow.AddMinutes(i));}
   for(int i=0;i<3;i++)File.WriteAllText(Path.Combine(data,$"before-restore-{i}.db"),"");
   File.WriteAllText(Path.Combine(data,"before-web-migration-1.db"),"");

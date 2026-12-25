@@ -2,6 +2,9 @@ using Watchdog.TM;
 using Microsoft.Extensions.Configuration;
 await TemperatureAlarmTests.Run();
 if(args.Contains("--alarms-only"))return;
+if(args.Contains("--push-only")){await Release470Tests.Run();return;}
+if(args.Contains("--export-only")){Release481Tests.Run();Release490Tests.Run();return;}
+if(args.Contains("--limits-only")){await Release480Tests.Run();return;}
 var path=Path.Combine(Environment.CurrentDirectory,"work","auto-live-test-"+Guid.NewGuid());
 Directory.CreateDirectory(path);
 var c=new Configuration();c.Settings.Simulation=false;
@@ -43,3 +46,16 @@ await PlcHistoryTests.Run();
 await History144Tests.Run();
 await DeletionTests.Run();
 await Release436Tests.Run();
+await Release437Tests.Run();
+await Release438Tests.Run();
+await Release439Tests.Run();
+await Release4310Tests.Run();
+await Release441Tests.Run();
+await Release450Tests.Run();
+await Release451Tests.Run();
+await Release460Tests.Run();
+await AlarmEmailFlowTests.Run();
+await Release470Tests.Run();
+await Release480Tests.Run();
+Release481Tests.Run();
+Release490Tests.Run();
