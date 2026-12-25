@@ -28,3 +28,4 @@ button.danger{background:#a52a32;color:white}button.danger:hover{background:#812
 
 .push-steps{line-height:1.7;padding-left:20px}.push-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end}.push-grid label,.push-grid button{margin:0}.push-sensor{display:flex;justify-content:space-between;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:8px 0;border-top:1px solid #dce6eb}.push-sensor .smtp-check{padding:0;margin:0;font-weight:600}#pushForm details{margin:14px 0}@media(max-width:600px){.push-grid{grid-template-columns:1fr}}
 .limit-ok{color:#0b7a55}.plc-limit-line{margin:.4rem 0;font-size:.9rem;overflow-wrap:anywhere}.limit-register{display:flex;align-items:center;gap:6px;margin:0}.limit-register input{width:95px;margin:0}
+.export-actions select{min-width:0;width:auto}

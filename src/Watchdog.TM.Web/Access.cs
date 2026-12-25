@@ -33,7 +33,7 @@ public static class Access
     static readonly Dictionary<string,(string? Permission,bool SensorId)> Routes=new(StringComparer.OrdinalIgnoreCase){
         ["GET state"]=("",false),["POST logout"]=("",false),["POST password"]=("",false),
         ["GET trend/{id:guid}"]=(Trends,true),["GET history/{id:guid}"]=(Trends,true),["GET plc-history"]=(Trends,false),["GET stored-history"]=(Trends,false),
-        ["GET export/{id:guid}"]=(Export,true),["GET stored-history/export"]=(Export,false),
+        ["GET export/{id:guid}"]=(Export,true),["GET export/{id:guid}/pdf"]=(Export,true),["GET stored-history/export"]=(Export,false),
         ["GET audit"]=(Audit,false),
         ["POST alarms/{id:guid}/acknowledge"]=(Acknowledge,true),
         ["POST alarms/{id:guid}"]=(AlarmLimits,true),

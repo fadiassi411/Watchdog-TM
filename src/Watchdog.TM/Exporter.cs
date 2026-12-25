@@ -5,9 +5,11 @@ public static class Exporter
 {
     // V4.8.1: alarm colours for exported temperatures. Limits are not stored with the history, so the present ones are used.
     public const string HighColor = "FF0000", LowColor = "FFFF00";
+    // Demonstration readings are stored as "SIMULATION / VALID"; V4.9.0 marks them like real ones.
+    public static bool IsValid(string quality) => quality is "VALID" or "SIMULATION / VALID";
     public static string Level(Sensor? sensor, double? temperature, string quality)
     {
-        if (sensor == null || quality != "VALID" || temperature is not double value || !double.IsFinite(value))
+        if (sensor == null || !IsValid(quality) || temperature is not double value || !double.IsFinite(value))
             return "";
         if (sensor.SoftwareHighLimit is double high && value > high) return "High";
         if (sensor.SoftwareLowLimit is double low && value < low) return "Low";
