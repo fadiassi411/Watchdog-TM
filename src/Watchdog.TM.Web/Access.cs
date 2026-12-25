@@ -16,7 +16,7 @@ public static class Access
         new(Export,"Monitor","Export to Excel / CSV","Download temperature reports."),
         new(Audit,"Monitor","View audit history","See configuration changes and who made them."),
         new(Acknowledge,"Control","Acknowledge alarms","Stop blinking and reminder emails for an active alarm."),
-        new(AlarmLimits,"Control","Change alarm limits","High / Low Alarm, delay and hysteresis."),
+        new(AlarmLimits,"Control","Change alarm limits","High / Low Alarm, delay and hysteresis. Also changes the limits in a PLC when the Administrator sends them there."),
         new(TestRead,"Control","Test read sensors","Read one temperature from the PLC on demand."),
         new(Sensors,"Control","Add, edit and delete sensors","Sensor registers, formats and recording interval."),
         new(Controllers,"Control","Add, edit and delete controllers","PLC connection settings."),
@@ -45,6 +45,7 @@ public static class Access
         ["POST mode"]=(Monitoring,false),["POST power"]=(Monitoring,false),
         ["POST dashboard/order"]=(Arrange,false),
         ["GET smtp"]=(Email,false),["POST smtp"]=(Email,false),["POST smtp/test"]=(Email,false),["POST smtp/sensor/{id:guid}"]=(Email,true),["POST smtp/sensor/{id:guid}/test"]=(Email,true),
+        ["GET plc-limits"]=(null,false),["POST plc-limits/{id:guid}"]=(null,false),["POST plc-limits/{id:guid}/test"]=(null,false),
         ["GET push"]=(Email,false),["POST push"]=(Email,false),["POST push/test"]=(Email,false),["POST push/sensor/{id:guid}"]=(Email,true),
     };
 

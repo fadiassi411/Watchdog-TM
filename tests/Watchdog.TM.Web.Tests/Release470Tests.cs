@@ -110,6 +110,6 @@ public static class Release470Tests
   var root=new DirectoryInfo(AppContext.BaseDirectory);while(!File.Exists(Path.Combine(root!.FullName,"src","Watchdog.TM.Web","Program.cs")))root=root.Parent;
   string Www(string f)=>File.ReadAllText(Path.Combine(root.FullName,"src","Watchdog.TM.Web","wwwroot",f));
   Check(Www("index.html").Contains("push.js")&&Www("index.html").Contains("href=\"#push\"")&&Www("app.js").Contains("push:can('email')"),"the page is in the menu for permitted users");
-  Check(Www("app.js").Contains("['#plc-history','#smtp','#push'].includes(location.hash)"),"the shared click handler does not re-enable a test button while it is sending");
+  Check(Www("app.js").Contains("['#plc-history','#smtp','#push','#plc-limits'].includes(location.hash)"),"the shared click handler does not re-enable a test button while it is sending");
  }
 }

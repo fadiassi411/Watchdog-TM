@@ -30,6 +30,8 @@ builder.Services.AddHostedService<NotificationWorker>();
 builder.Services.AddHostedService<PushWorker>();
 builder.Services.AddSingleton<PlcHistoryWorker>();
 builder.Services.AddHostedService(sp=>sp.GetRequiredService<PlcHistoryWorker>());
+builder.Services.AddSingleton<PlcLimitWorker>();
+builder.Services.AddHostedService(sp=>sp.GetRequiredService<PlcLimitWorker>());
 var data=builder.Configuration["Storage:DataDirectory"]??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"Watchdog TM");
 builder.Logging.AddProvider(new DailyFileLoggerProvider(Path.Combine(data,"Logs")));
 var protection=builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(data,"Keys"))).SetApplicationName("WatchdogTM.Web");
@@ -92,24 +94,27 @@ api.MapDashboard();
 api.MapSmtp();
 api.MapPush();
 api.MapPlcHistory();
+api.MapPlcLimits();
 api.MapDeletion();
 api.MapPost("/logout",async(HttpContext ctx)=>{await ctx.SignOutAsync();return Results.Ok();});
-api.MapGet("/state",async (ServerState s,HttpContext ctx)=>{ await s.Gate.WaitAsync(); try { var who=Access.Current(ctx);var visible=DashboardLayout.Ordered(s.Engine.Config).Where(x=>who.Sees(x.Id)).ToArray(); return Results.Ok(new{
+api.MapGet("/state",async (ServerState s,PlcLimitWorker limits,HttpContext ctx)=>{ await s.Gate.WaitAsync(); try { var who=Access.Current(ctx);var visible=DashboardLayout.Ordered(s.Engine.Config).Where(x=>who.Sees(x.Id)).ToArray(); return Results.Ok(new{
     revision=s.Revision,simulation=s.Engine.Config.Settings.Simulation,site=s.Engine.Config.Settings.Site,keepComputerAwake=s.Engine.Config.Settings.KeepComputerAwake,awakeStatus=s.PowerAvailability.Status,
     license=Security.LicenseStatus(s.Engine.Config),installationId=Security.InstallationId,
     controllers=s.Engine.Config.Controllers.Where(x=>who.AllSensors||who.Can(Access.Controllers)||visible.Any(v=>v.ControllerId==x.Id)).ToArray(),
-    sensors=visible.Select(x=>new{x.Id,x.ControllerId,x.Name,x.Location,x.Enabled,x.Retired,x.TemperatureOffset,x.TemperatureFunction,x.Format,x.Order,x.Multiplier,x.Offset,x.Decimals,x.SampleSeconds,x.SoftwareHighLimit,x.SoftwareLowLimit,x.AlarmDelaySeconds,x.AlarmHysteresis}).ToArray(),
-    readings=visible.Select(x=>{var reading=s.Engine.Display(x);var status=s.Notifications.Alarms.Current(x,reading);return new{id=x.Id,reading,alarm=status.Level,alarmStatus=status};}).ToArray(),states=s.Engine.States.ToDictionary(x=>x.Key,x=>new{x.Value.Status,x.Value.LastSuccess,x.Value.Error}),
+    sensors=visible.Select(x=>new{x.Id,x.ControllerId,x.Name,x.Location,x.Enabled,x.Retired,x.TemperatureOffset,x.TemperatureFunction,x.Format,x.Order,x.Multiplier,x.Offset,x.Decimals,x.SampleSeconds,x.SoftwareHighLimit,x.SoftwareLowLimit,x.AlarmDelaySeconds,x.AlarmHysteresis,sentToPlc=x.PlcLimitRegister is not null&&s.Engine.Config.Controllers.Any(p=>p.Id==x.ControllerId&&p.SendLimits)}).ToArray(),
+    readings=visible.Select(x=>{var reading=s.Engine.Display(x);var status=s.Notifications.Alarms.Current(x,reading);return new{id=x.Id,reading,alarm=status.Level,alarmStatus=status,plcLimits=limits.Status(x.Id)};}).ToArray(),states=s.Engine.States.ToDictionary(x=>x.Key,x=>new{x.Value.Status,x.Value.LastSuccess,x.Value.Error}),
     fault=s.Store.Fault+" "+s.Engine.OperationalFault+" "+s.MailFault+" "+s.PushFault
 }); } finally { s.Gate.Release(); } });
 api.MapPost("/controller",async(ServerState s,ControllerEdit edit)=>{
-    await s.Gate.WaitAsync();try{if(edit.Revision!=s.Revision)return Results.Conflict(new{error="Settings changed in another browser. Reload and retry."});var c=s.Clone();var existing=c.Controllers.FindIndex(x=>x.Id==edit.Controller.Id);if(existing<0){edit.Controller.Id=Guid.NewGuid();c.Controllers.Add(edit.Controller);}else c.Controllers[existing]=edit.Controller;await s.Save(c,"Controller setup updated; live monitoring applied automatically");return Results.Ok();}finally{s.Gate.Release();}
+    await s.Gate.WaitAsync();try{if(edit.Revision!=s.Revision)return Results.Conflict(new{error="Settings changed in another browser. Reload and retry."});var c=s.Clone();var stopped=ControllerEdits.Apply(c,edit.Controller);await s.Save(c,"Controller setup updated; live monitoring applied automatically"+(stopped?". Sending alarm limits to this PLC was turned off because its connection changed":""));return Results.Ok(new{message=stopped?"Saved. Sending alarm limits to this PLC was turned off because its connection changed. The Administrator can turn it on again under Settings > Alarm limits to PLC.":""});}finally{s.Gate.Release();}
 });
 api.MapPost("/sensor",async(ServerState s,SensorEdit edit)=>{
     await s.Gate.WaitAsync();try{if(edit.Revision!=s.Revision)return Results.Conflict(new{error="Settings changed in another browser. Reload and retry."});var c=s.Clone();var old=c.Sensors.FirstOrDefault(x=>x.Id==edit.Sensor.Id);var sensor=old??new Sensor();
+    // The PLC compares one fixed temperature register with this block, so a sensor on another register must be set up again.
+    var stopped=sensor.PlcLimitRegister is not null&&(sensor.ControllerId!=edit.Sensor.ControllerId||sensor.TemperatureOffset!=edit.Sensor.TemperatureOffset);if(stopped)sensor.PlcLimitRegister=null;
     sensor.ControllerId=edit.Sensor.ControllerId;sensor.Name=edit.Sensor.Name;sensor.Location=edit.Sensor.Location;sensor.Enabled=edit.Sensor.Enabled;sensor.Retired=edit.Sensor.Retired;sensor.TemperatureOffset=edit.Sensor.TemperatureOffset;sensor.TemperatureFunction=edit.Sensor.TemperatureFunction;sensor.Format=edit.Sensor.Format;sensor.Order=edit.Sensor.Order;sensor.Multiplier=edit.Sensor.Multiplier;sensor.Offset=edit.Sensor.Offset;sensor.Decimals=edit.Sensor.Decimals;sensor.SampleSeconds=edit.Sensor.SampleSeconds;
     if(old==null)c.Sensors.Add(sensor);
-    await s.Save(c,"Temperature sensor setup updated; live monitoring applied automatically");return Results.Ok();}finally{s.Gate.Release();}
+    await s.Save(c,"Temperature sensor setup updated; live monitoring applied automatically"+(stopped?". Its alarm limits are no longer sent to the PLC because its register changed":""));return Results.Ok(new{message=stopped?"Saved. This sensor's alarm limits are no longer sent to the PLC because its register changed. The Administrator can set it up again under Settings > Alarm limits to PLC.":""});}finally{s.Gate.Release();}
 });
 api.MapPost("/alarms/{id:guid}",async(Guid id,ServerState s,AlarmLimits input)=>{
     await s.Gate.WaitAsync();try{
@@ -117,7 +122,7 @@ api.MapPost("/alarms/{id:guid}",async(Guid id,ServerState s,AlarmLimits input)=>
         var c=s.Clone();var sensor=c.Sensors.FirstOrDefault(x=>x.Id==id);if(sensor is null)return Results.NotFound();
         sensor.SoftwareHighLimit=input.High;sensor.SoftwareLowLimit=input.Low;
         sensor.AlarmDelaySeconds=input.DelaySeconds;sensor.AlarmHysteresis=input.Hysteresis;
-        await s.Save(c,$"Software alarms updated for {sensor.Id}: high={input.High}, low={input.Low}, delay={input.DelaySeconds}s, hysteresis={input.Hysteresis}°C. No PLC write.");
+        await s.Save(c,$"Software alarms updated for {sensor.Id}: high={input.High}, low={input.Low}, delay={input.DelaySeconds}s, hysteresis={input.Hysteresis}°C.{(c.Controllers.Any(x=>x.Id==sensor.ControllerId&&x.SendLimits)&&sensor.PlcLimitRegister is not null?" Limits will be sent to the PLC.":" No PLC write.")}");
         return Results.Ok();
     }finally{s.Gate.Release();}
 });
@@ -164,13 +169,24 @@ api.MapGet("/backup",(ServerState s)=>{var path=Path.Combine(s.DirectoryPath,"do
 api.MapPost("/restore",async(HttpContext ctx,ServerState s)=>{var path=Path.Combine(s.DirectoryPath,"restore-"+Guid.NewGuid()+".db");
     // Kestrel's default 30 MB request limit would reject normal multi-year backups.
     var limit=ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();if(limit is {IsReadOnly:false})limit.MaxRequestBodySize=ServerState.MaximumRestoreBytes;
-    await s.Gate.WaitAsync();try{if(ctx.Request.ContentLength is null or 0 or > ServerState.MaximumRestoreBytes)return Results.BadRequest(new{error="Select a Watchdog TM database backup up to 8 GB."});await using(var output=File.Create(path))await ctx.Request.Body.CopyToAsync(output,ctx.RequestAborted);var candidate=s.Store.InspectBackup(path);Rules.Validate(candidate);candidate.Settings.LicenseJson=s.Engine.Config.Settings.LicenseJson;candidate.Settings.PasswordHash=s.Engine.Config.Settings.PasswordHash;candidate.Settings.Users=s.Engine.Config.Settings.Users;candidate.Settings.UserLevels=s.Engine.Config.Settings.UserLevels;candidate.Settings.Simulation=true;candidate.Settings.CommissionedSensors.Clear();s.Store.Backup(Path.Combine(s.DirectoryPath,"before-restore-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss")+".db"));s.PruneSafetyBackups();await s.Engine.Stop();try{s.Store.Restore(path);s.Notifications.Ensure();s.Notifications.Alarms.ResetAll();s.Notifications.Reset();s.Notifications.Push.Reset();await s.Save(candidate,"Backup restored; demonstration mode until live monitoring restarted");}catch{await s.Engine.Replace(s.Engine.Config);throw;}return Results.Ok();}finally{s.Gate.Release();if(File.Exists(path))File.Delete(path);}});
+    await s.Gate.WaitAsync();try{if(ctx.Request.ContentLength is null or 0 or > ServerState.MaximumRestoreBytes)return Results.BadRequest(new{error="Select a Watchdog TM database backup up to 8 GB."});await using(var output=File.Create(path))await ctx.Request.Body.CopyToAsync(output,ctx.RequestAborted);var candidate=s.Store.InspectBackup(path);Rules.Validate(candidate);candidate.Settings.LicenseJson=s.Engine.Config.Settings.LicenseJson;candidate.Settings.PasswordHash=s.Engine.Config.Settings.PasswordHash;candidate.Settings.Users=s.Engine.Config.Settings.Users;candidate.Settings.UserLevels=s.Engine.Config.Settings.UserLevels;candidate.Settings.Simulation=true;candidate.Settings.CommissionedSensors.Clear();foreach(var plc in candidate.Controllers)plc.SendLimits=false;s.Store.Backup(Path.Combine(s.DirectoryPath,"before-restore-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss")+".db"));s.PruneSafetyBackups();await s.Engine.Stop();try{s.Store.Restore(path);s.Notifications.Ensure();s.Notifications.Alarms.ResetAll();s.Notifications.Reset();s.Notifications.Push.Reset();await s.Save(candidate,"Backup restored; demonstration mode until live monitoring restarted");}catch{await s.Engine.Replace(s.Engine.Config);throw;}return Results.Ok();}finally{s.Gate.Release();if(File.Exists(path))File.Delete(path);}});
 api.MapGet("/audit",(ServerState s)=>s.Store.Audits());
 app.Run();
 static string Stamp(string hash)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hash)));
 record Login(string Password,string? Username=null,bool AsAdministrator=false);
 // Verifying against a fixed hash for unknown names keeps sign-in time the same whether or not the user exists.
 static class DummyHash{public static readonly Lazy<string> Value=new(()=>Security.Hash(Guid.NewGuid().ToString()));}
+public static class ControllerEdits
+{
+    // Limit sending is not part of controller setup: it is kept, and turned off when the connection now points to another PLC.
+    public static bool Apply(Configuration c,Controller next)
+    {
+        var existing=c.Controllers.FindIndex(x=>x.Id==next.Id);
+        if(existing<0){next.Id=Guid.NewGuid();next.SendLimits=false;c.Controllers.Add(next);return false;}
+        var old=c.Controllers[existing];var stopped=old.SendLimits&&PlcLimits.Connection(old)!=PlcLimits.Connection(next);
+        next.SendLimits=old.SendLimits&&!stopped;c.Controllers[existing]=next;return stopped;
+    }
+}
 record ControllerEdit(string Revision,Controller Controller);
 record SensorEdit(string Revision,Sensor Sensor);
 record Mode(bool Simulation);

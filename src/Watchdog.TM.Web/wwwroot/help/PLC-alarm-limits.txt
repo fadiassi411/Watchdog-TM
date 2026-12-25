@@ -1,0 +1,92 @@
+SENDING ALARM LIMITS TO A PLC - PLC PROGRAM GUIDE
+Watchdog TM V4.8.0, Delta DVP12SE and the MicroBrain Phone_Dailer program
+
+
+WHAT IT DOES
+Watchdog writes the High and Low alarm limits to registers in the PLC. The PLC
+compares the temperature with them and starts the dialler by itself, even when
+the Watchdog computer is off. It is off by default.
+
+
+REGISTERS FOR EACH SENSOR (example: first register D420)
+  D420   High limit x 10        110 = 11.0 C      written by Watchdog
+  D421   Low limit x 10          20 =  2.0 C      written by Watchdog
+  D422   High alarm on/off        1 = on          written by Watchdog
+  D423   Low alarm on/off         0 = off         written by Watchdog
+  D424   Setup mark           17493               written by the PLC program only
+
+Modbus addresses: D420 = 4516 ... D424 = 4520.
+Use 5 registers for each sensor: D420, D425, D430, D435, D440, D445, D450.
+Only D408 to D599 can be used. They keep their values through a power cut.
+A limit that is off is sent as 32767 (high) or -32768 (low), with on/off = 0.
+Watchdog writes nothing unless it reads 17493 in the fifth register.
+
+
+PHONE_DAILER FOR ONE SENSOR (temperature in D100, valid reading M20)
+Before you start, use the cross-reference in ISPSoft to check that D420-D424,
+M141 and M160 are not used by any other program.
+
+  Network 1  (new)       M1002, D424 <> 17493                 -> M160
+  Network 2  (new)       M160  -> MOV 110   to D420
+                               -> MOV 20    to D421
+                               -> MOV 1     to D422
+                               -> MOV 0     to D423
+                               -> MOV 17493 to D424
+  Network 3  (changed)   M1000, M20, D422 <> 0, D100 > D420   -> M140
+  Network 4  (new)       M1000, M20, D423 <> 0, D100 < D421   -> M141
+  Network 5  (changed)   M140 OR M141 (parallel contacts)     -> M150
+  Network 6  (same)      M150 -> TMR T180, 3000 (5 minutes)
+  Network 7  (same)      T180 -> Y0
+
+Networks 1 and 2 load the present 11.0 C limit once. After that the PLC keeps
+the last limits it received. Contacts in one network are in series, except
+where OR is written. Each output coil (M140, M141, M150) must appear only once.
+
+
+PLC WITH MORE THAN ONE SENSOR
+Give each sensor its own block, its own "valid reading" contact and its own two
+alarm coils. Put all alarm contacts in parallel before M150. Load the setup mark
+of every block (D424, D429, D434 ...) in network 2.
+With one shared timer, the dialler starts when any alarm has lasted 5 minutes.
+
+
+KEEP THE STORED TEMPERATURES
+  - On the computer connected to the PLC, download the PLC history and a
+    database backup first.
+  - Write down D3900, D3903 and D3904.
+  - Download only the program. Do not download register values, and do not
+    clear or format the PLC memory.
+  - Download about 3 minutes after a 10-minute mark, for example at 10:03.
+  - Afterwards D3900 must not be lower than the number you wrote down.
+
+
+TEST THE PLC FIRST
+  1. Save a copy of the present ISPSoft project.
+  2. Disconnect the dialler from Y0 so that nobody is called.
+  3. Download the new program. The PLC stops briefly.
+  4. Check D424 = 17493 and D420 = 110.
+  5. Set D420 just below D100. Y0 must turn on after 5 minutes.
+  6. Set D420 back to 110. Switch the PLC off and on: D420 must still be 110.
+
+
+THEN TURN IT ON IN WATCHDOG (Administrator)
+  1. Open Settings > Alarm limits to PLC.
+  2. Enter 420 as the first register.
+  3. Select "Check PLC registers". The result must be Ready. This only reads.
+  4. Tick "Send alarm limits to this PLC" and save.
+  5. The status must change to "PLC confirmed".
+  6. Change the High limit on the dashboard and check D420 in ISPSoft.
+  7. Set the correct limits again, then reconnect the dialler and test one call.
+
+
+IMPORTANT
+  - A High Alarm set to Off in Watchdog also turns off the PLC high alarm, so
+    the dialler will not call.
+  - Watchdog and the PLC have separate delays: the PLC uses T180.
+  - Change limits only in Watchdog. It checks the PLC every 5 minutes and
+    replaces values changed on an operator panel.
+  - Watchdog does not write in demonstration mode, for a disabled sensor, or
+    while sending is off. The PLC then keeps its last limits.
+  - Modbus has no password. Keep the PLC network separate from other networks.
+  - A broken probe turns M20 off, so the dialler does not call for it. Consider
+    a separate sensor-fault alarm in the PLC program.

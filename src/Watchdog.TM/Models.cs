@@ -33,6 +33,8 @@ public sealed class Controller
     public byte UnitId { get; set; } = 1; public string ComPort { get; set; } = "COM1";
     public int BaudRate { get; set; } = 9600; public System.IO.Ports.Parity Parity { get; set; } = System.IO.Ports.Parity.Even;
     public int DataBits { get; set; } = 8; public System.IO.Ports.StopBits StopBits { get; set; } = System.IO.Ports.StopBits.One;
+    // V4.8.0: send alarm limits to this PLC. Set only by the Administrator on the "Alarm limits to PLC" page.
+    [Browsable(false)] public bool SendLimits { get; set; }
     public int PollSeconds { get; set; } = 2; public int TimeoutMs { get; set; } = 1500; public int Retries { get; set; } = 1;
     [JsonIgnore, Browsable(false)] public string SerialKey => $"{BaudRate}/{Parity}/{DataBits}/{StopBits}";
     public override string ToString() => Name;
@@ -54,9 +56,12 @@ public sealed class Sensor
     public RegisterFunction TemperatureFunction { get; set; } = RegisterFunction.Holding03;
     public ValueFormat Format { get; set; } = ValueFormat.Int16; public ByteOrder Order { get; set; } = ByteOrder.ABCD;
     public double Multiplier { get; set; } = 1; public double Offset { get; set; } = 0; public int Decimals { get; set; } = 1;
-    // Local Watchdog thresholds, never Modbus addresses or writable PLC values.
+    // Local Watchdog thresholds. They reach a PLC only through PlcLimitRegister below.
     public double? SoftwareHighLimit { get; set; }
     public double? SoftwareLowLimit { get; set; }
+    // V4.8.0: first D register of this sensor's limit block in the PLC (for example 420); empty = not sent.
+    [Browsable(false)] public int? PlcLimitRegister { get; set; }
+    [Browsable(false)] public bool PlcLowAlarm { get; set; }
     public int AlarmDelaySeconds { get; set; }
     public double AlarmHysteresis { get; set; }
     public ushort? HighAlarmOffset
