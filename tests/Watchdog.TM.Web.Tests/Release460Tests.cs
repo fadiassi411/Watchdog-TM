@@ -48,7 +48,8 @@ public static class Release460Tests
   var www=Path.Combine(dir!.FullName,"src","Watchdog.TM.Web","wwwroot");
   var html=File.ReadAllText(Path.Combine(www,"index.html"));var js=File.ReadAllText(Path.Combine(www,"app.js"));var arrange=File.ReadAllText(Path.Combine(www,"arrange.js"));
   Check(html.Contains("arrange.js"),"arrange script is loaded");
-  Check(js.Contains("data-arrange-start")&&js.Contains("can('arrange-dashboard')"),"Arrange blocks button shows only for permitted users");
+  var dashboard=File.ReadAllText(Path.Combine(www,"dashboard.js"));
+  Check(dashboard.Contains("data-arrange-start")&&dashboard.Contains("can('arrange-dashboard')"),"Arrange blocks button shows only for permitted users");
   Check(js.Contains("if(!state||arranging||"),"live refresh pauses while arranging");
   Check(arrange.Contains("data-move=\"-1\"")&&arrange.Contains("dragover")&&arrange.Contains("api('dashboard/order'"),"blocks move by drag or arrow buttons and save to the server");
  }

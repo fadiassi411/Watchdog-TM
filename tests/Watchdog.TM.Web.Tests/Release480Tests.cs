@@ -96,7 +96,8 @@ public static class Release480Tests
     plc[424]=PlcLimits.SetupMark;Check(await Until(()=>State()=="Confirmed"),"limits are sent after the PLC program is ready");
     Check(plc[420]==110&&plc[421]==20&&plc[422]==1&&plc[423]==0&&plc[424]==PlcLimits.SetupMark,"D420 to D423 hold the limits and the mark is unchanged");
     Check(plc.WriteCount==1&&plc.Writes[0].Address==0x1000+420&&plc.Writes[0].Values.Length==4,"one write of exactly four registers");
-    Check(state.Store.Audits().Any(x=>x.Contains("Fridge-01")&&x.Contains("D420-D423")&&x.Contains("confirmed")),"the write is in the audit history");
+    // The audit line is stored just after the status changes, so wait for it.
+    Check(await Until(()=>state.Store.Audits().Any(x=>x.Contains("Fridge-01")&&x.Contains("D420-D423")&&x.Contains("confirmed"))),"the write is in the audit history");
     await Task.Delay(4500);Check(plc.WriteCount==1&&State()=="Confirmed","later checks read only: equal values are not written again");
     Check((await Call(PlcLimitEndpoints.Test(state,ctl.Id,Input(true),default))) is (200,var ready)&&ready.Contains("\"ready\":true")&&plc.WriteCount==1,"the check is read-only and reports ready");
 
